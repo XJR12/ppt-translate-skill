@@ -1,0 +1,4 @@
+interface:
+  display_name: "PPT 原位翻译"
+  short_description: "保留版式与可编辑对象，分包并行翻译课件并在 PowerPoint 中验收"
+  default_prompt: "用 $ppt-translate 原位翻译这些课件，保留公式和版式，并检查中文校样。"

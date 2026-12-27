@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Keep exported skill files byte-identical on Windows and Unix.
+ppt-translate/** -text
