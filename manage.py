@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent
 NAME = "ppt-translate"
 SOURCE = ROOT / NAME
 FILES = (
-    "SKILL.md", "agents/openai.yaml", "references/workers.md",
+    "SKILL.md", "agents/openai.yaml", "references/handoff.md", "references/workers.md",
     "references/acceptance.md", "scripts/prepare.py",
     *(f"scripts/engine/{f}" for f in (
         "ppt.py", "ppt.cmd", "flow.py", "review.py", "slides.py", "audit.py",

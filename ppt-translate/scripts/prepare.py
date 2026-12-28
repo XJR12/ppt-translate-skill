@@ -14,7 +14,8 @@ def prepare(path):
     if dest.is_relative_to(HERE.parent):
         raise ValueError("项目必须放在 Skill 目录以外")
     inputs = {name: ENGINE / name for name in FILES}
-    for ref, name in (("workers.md","README.md"),("acceptance.md","acceptance.md")):
+    for ref, name in (("handoff.md", "README.md"), ("workers.md", "workers.md"),
+                      ("acceptance.md", "acceptance.md")):
         inputs[name] = HERE.parent / "references" / ref
     for file in inputs.values():
         if not file.is_file():
