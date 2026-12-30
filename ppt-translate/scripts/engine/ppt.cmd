@@ -8,7 +8,7 @@ if exist "%~dp0.venv\Scripts\python.exe" (
     set "PPT_PYTHON=%~dp0.venv\Scripts\python.exe"
     goto run
 )
-if exist "%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe" set "PPT_PYTHON=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
+
 :run
 if /I "%~1"=="selftest" goto test
 "%PPT_PYTHON%" -X utf8 "%~dp0ppt.py" %*

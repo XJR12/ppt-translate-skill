@@ -71,7 +71,7 @@ class TestTool(unittest.TestCase):
 
         # Two workers race for one packet. Exactly one claim succeeds.
         def compete(worker):
-            try:flow.claim('T',worker,'demo')
+            try:flow.claim('T',worker,'demo','T01')
             except ValueError:return None
             return worker
         with ThreadPoolExecutor(2) as pool:
@@ -86,7 +86,7 @@ class TestTool(unittest.TestCase):
         flow.save(d/'T01'/'answer.json',answers)
         flow.operate('submit','demo/T01',who)
         self.assertRaises(ValueError,review.build,'demo')
-        flow.claim('I','pic','demo')
+        flow.claim('I','pic','demo','I01')
         flow.save(d/'I01'/'answer.json',{'1':[[300,200,120,36,'图注',12,'','001122']]})
         flow.operate('submit','demo/I01','pic')
         out=review.build('demo')

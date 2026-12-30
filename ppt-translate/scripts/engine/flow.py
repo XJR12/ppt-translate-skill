@@ -1,5 +1,5 @@
 """Offline PPTX translation queue. No network calls or API keys."""
-import argparse, csv, datetime, os, shutil, subprocess, sys, tempfile, uuid
+import argparse, csv, datetime, os, shutil, subprocess, sys, uuid
 from slides import *
 from PIL import Image,ImageDraw,ImageOps
 
@@ -27,9 +27,14 @@ def valid(name):
     return name
 def job(key):return JOBS/valid(key)
 def jobs():
-    return sorted((d.parent for d in JOBS.glob('*/manifest.json')),key=lambda d:d.name.casefold())
+    return sorted((d.parent for d in JOBS.glob('*/manifest.json') if not d.parent.name.startswith('.')),key=lambda d:d.name.casefold())
 def manifest(d):return read(d/'manifest.json')
+def settings():
+    path=BASE/'project.json'
+    return read(path) if path.exists() else {}
 def source(d,m):
+    if 'legacy' in m:
+        require(digest(d/m['legacy'])==m['legacy_sha256'],'旧版 PPT 原件已变化')
     path=(d/m['source']).resolve()
     require(digest(path)==m['sha256'],'原件已变化，请换项目名重新清点')
     return path
@@ -91,12 +96,43 @@ def packet(d,code,rows):
     save(p/'notes.md','')
     if code.startswith('I'):sheet(d/'original',[r['id'] for r in rows],p/'contact.jpg')
     return {'count':len(rows),'from':rows[0]['page'],'to':rows[-1]['page'],'input':digest(p/'input.jsonl')}
-def init(key,src,focus='',images=None):
-    d=job(key)
-    src=Path(src).resolve()
-    require(src.suffix.lower()=='.pptx','需要 .pptx 文件')
-    d.mkdir(parents=True,exist_ok=True)
-    require(not (d/'manifest.json').exists() and not list(d.glob('[TI][0-9]*')),'已有项目或任务，请勿覆盖 '+key)
+def relative(src,d):
+    return os.path.relpath(src,d) if src.drive==d.drive else str(src)
+def init(key,src,focus='',images=None,converted=None,expected=None):
+    target=job(key)
+    src=Path(src).resolve(strict=True)
+    require(src.suffix.lower() in ('.ppt','.pptx'),'需要 .ppt 或 .pptx 文件')
+    require(not target.exists(),'已有项目或任务，请勿覆盖 '+key)
+    JOBS.mkdir(parents=True,exist_ok=True)
+    # A sibling has the same relative paths. Interrupted runs never expose half a job.
+    # Inherit the shared workspace's permissions, including on Windows.
+    d=JOBS/('.init-'+uuid.uuid4().hex)
+    d.mkdir()
+    try:
+        original=digest(src)
+        require(not expected or original==expected,'原件与批次清单不符')
+        extra={}
+        if src.suffix.lower()=='.ppt':
+            extra=dict(legacy=relative(src,d),legacy_sha256=original)
+            copy=d/(src.stem+'.pptx')
+            if converted:
+                shutil.copyfile(converted,copy)
+            else:
+                require(os.name=='nt','旧 PPT 需要 PowerPoint 或另存为 PPTX 后提供 --converted')
+                subprocess.run(['powershell.exe','-NoProfile','-File',str(BASE/'export.ps1'),
+                                str(src),str(d),'-ConvertTo',str(copy)],check=True)
+            require(digest(src)==original,'转换时原件发生变化')
+            src=copy
+            original=digest(src)
+        else:require(not converted,'仅 .ppt 使用 --converted')
+        config=settings()
+        extra['fonts']=[config.get('zh','微软雅黑'),config.get('en','Arial')]
+        _init(d,key,src,focus,images,extra)
+        require(digest(src)==original,'初始化期间原件发生变化')
+        d.rename(target)
+    finally:
+        if d.exists():shutil.rmtree(d)
+def _init(d,key,src,focus,images,extra):
     paths,dim,_,recs,_,pages=scan(src)
     res=[round(900*dim[0]/dim[1]),900]
     tm=refs()
@@ -120,7 +156,7 @@ def init(key,src,focus='',images=None):
         blocks[f'I{j:02d}']=packet(d,f'I{j:02d}',group)
     save(d/'pages.json',pages)
     save(d/'tune.json',{'overrides':{},'sizes':{},'labels':{}})
-    save(d/'manifest.json',dict(source=os.path.relpath(src,d) if src.drive==d.drive else str(src),
+    save(d/'manifest.json',dict(source=relative(src,d),**extra,
         sha256=digest(src),count=len(paths),dim=dim,res=res,focus=focus,items=len(recs),examples=hits,
         originals=verify_images(d/'original',len(paths),res),index=fingerprint(recs),tasks=blocks))
     save(d/'README.md',f'# {key} · {src.name}\n\n{len(paths)} 页，原图 {res[0]} × {res[1]}。{focus}\n\n'
@@ -152,20 +188,17 @@ def status(key=None):
             if key: print(' '.join(k+' '+v+(' '+owner(d/k) if v=='进行中' else '') for k,v in items.items()))
         print(d.name,m['count'],'页 正文',sizes['T'],'图注',sizes['I'],
               ' '.join(k+' '+state(d/k)+' '+owner(d/k) for k in m['tasks'] if state(d/k) in ('进行中','已变更')))
-def claim(role,worker,key=None,code=None):
+def claim(role,worker,key,code):
     valid(worker)
-    for d in ([job(key)] if key else jobs()):
-        m=manifest(d)
-        for k,v in m['tasks'].items():
-            if not k.startswith(role) or (code and k!=code):continue
-            p=d/k
-            if (p/'done.json').exists():continue
-            try:
-                with (p/'owner.txt').open('x',encoding='utf8') as f:f.write(worker)
-            except FileExistsError:continue
-            print('已领取',d.name+'/'+k,worker,'\n',p,'\n',m['focus'],'\n',v['from'],'至',v['to'],'页',v['count'],'项',m['res'])
-            return
-    raise ValueError('指定范围已无可领任务，请查看 status，保留其他人的进行中任务')
+    require(code and code.startswith(role),'请指定匹配的任务包号')
+    p,m=taskpath(valid(key)+'/'+code)
+    require(not (p/'done.json').exists(),'已提交，请查看 status')
+    try:
+        with (p/'owner.txt').open('x',encoding='utf8') as f:f.write(worker)
+    except FileExistsError:
+        raise ValueError('已被领取，请查看 status，保留其他人的进行中任务') from None
+    v=m['tasks'][code]
+    print('已领取',key+'/'+code,worker,'\n',p,'\n',m['focus'],'\n',v['from'],'至',v['to'],'页',v['count'],'项',m['res'])
 def check_label(row,m,anim):
     require(isinstance(row,list) and len(row) in (8,9),'图注需 8 或 9 项')
     x,y,w,h,t,pt,bg,fg=row[:8]
@@ -180,12 +213,13 @@ def image_answer(v,m,anim):
     else:
         require(isinstance(v,list) and v,'需要图注列表')
         for row in v:check_label(row,m,anim)
-def taskdata(p,m,partial=False):
+def taskdata(p,m,partial=False,answer_path=None):
     meta=m['tasks'][p.name]
     require(digest(p/'input.jsonl')==meta['input'],'任务原文被修改 '+p.name)
     rows={str(r['id']):r for r in map(json.loads,(p/'input.jsonl').read_text('utf8').splitlines())}
-    ans=read(p/'answer.json')
-    require(isinstance(ans,dict) and set(rows)==set(ans),p.name+' 编号缺失或多余 '+str(set(rows)^set(ans))[:180])
+    ans=read(answer_path or p/'answer.json')
+    require(isinstance(ans,dict),p.name+' 答案须为 JSON 对象')
+    require(set(rows)==set(ans),p.name+' 编号缺失或多余 '+str(set(rows)^set(ans))[:180])
     errors=[]
     for idx,r in rows.items():
         v=ans[idx]

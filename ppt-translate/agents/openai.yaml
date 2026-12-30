@@ -1,4 +1,4 @@
 interface:
   display_name: "PPT 原位翻译"
-  short_description: "可随时保存断点、换 AI 接力翻译课件，也能直接完成并交付"
-  default_prompt: "用 $ppt-translate 处理这些课件。请先说明断点续做，再问我是直接完成还是准备好后等我调度。"
+  short_description: "整目录原位翻译可编辑课件，支持样稿、分阶段接力和独立审核"
+  default_prompt: "用 $ppt-translate 处理这些课件。请说明如何断点续做，只确认尚未指定的工作区、输出、分工、执行者和停止点。"

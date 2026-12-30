@@ -21,6 +21,7 @@ def risk(r,v):
 
 def build(key,partial=False):
     d=job(key);m=manifest(d);src=source(d,m)
+    faces=m.get('fonts',DEFAULT_FONTS)
     token=None if partial else snapshot(d,m)
     paths,dim,roots,recs,bindings,pages=scan(src)
     require(fingerprint(recs)==m['index'] and len(paths)==m['count'],'清点结果改变，请核查原件或程序版本')
@@ -49,7 +50,7 @@ def build(key,partial=False):
         size=tune['sizes'].get(ref)
         if size is not None:require(type(size) in (int,float) and 4<=size<=64 and parts is not None,'无效字号或保留项 '+ref)
         if parts is not None:
-            replace(groups,parts,r['role'],size)
+            replace(groups,parts,r['role'],size,faces)
             changed[path]=roots[path]
         why=risk(r,v)
         if ref in tune['overrides'] or size:why.append('人工调整')
@@ -66,7 +67,7 @@ def build(key,partial=False):
             if v.startswith('疑：') or not info['items']:flags.setdefault(pn,set()).add('疑点或无普通英文')
         else:
             image_notes.append([pn,dump(v).replace('\n','')])
-            add_labels(roots[path],v,dim,m['res'])
+            add_labels(roots[path],v,dim,m['res'],faces)
             changed[path]=roots[path];label_count+=len(v)
             flags.setdefault(pn,set()).add('图注')
             if info['animPic']:flags[pn].add('动画')
@@ -127,6 +128,7 @@ def publish(key,output=None):
     require('通过 '+stamp in note.splitlines(),'缺少对应校样的人工验收记录')
     src=source(d,m)
     verify(src,out/'draft.pptx',record['labels'])
+    output=output or settings().get('output')
     folder=Path(output).resolve() if output else BASE/'output'
     folder.mkdir(exist_ok=True,parents=True)
     path=folder/(src.stem+'（中文版）.pptx')

@@ -81,15 +81,17 @@ def split_result(src,locks,result):
         elif i in locks:require(v==old[i],f'锁定片段 {i} 被修改')
         elif old[i].strip():require(v.strip(),f'样式片段 {i} 不能为空')
     return new
-def fonts(pr):
-    for tag,font,before in [('latin','Arial',('ea','cs','sym','hlinkClick','hlinkMouseOver','rtl','extLst')),
-                            ('ea','微软雅黑',('cs','sym','hlinkClick','hlinkMouseOver','rtl','extLst'))]:
+DEFAULT_FONTS=('微软雅黑','Arial')
+def fonts(pr,faces):
+    zh,en=faces
+    for tag,font,before in [('latin',en,('ea','cs','sym','hlinkClick','hlinkMouseOver','rtl','extLst')),
+                            ('ea',zh,('cs','sym','hlinkClick','hlinkMouseOver','rtl','extLst'))]:
         child=pr.find(A+tag)
         if child is None:
             child=E.Element(A+tag)
             pr.insert(next((i for i,e in enumerate(pr) if e.tag in {A+a for a in before}),len(pr)),child)
         child.attrib.clear();child.set('typeface',font)
-def replace(groups,parts,kind,size=None):
+def replace(groups,parts,kind,size=None,faces=DEFAULT_FONTS):
     if parts is None:return
     parent=groups[0][0].getparent()
     pos=parent.index(groups[0][0])
@@ -101,7 +103,7 @@ def replace(groups,parts,kind,size=None):
         pr=r.find(A+'rPr')
         if pr is None:pr=E.Element(A+'rPr');r.insert(0,pr)
         if not symbol(r) or (ZH.search(t) and pr.find(A+'sym') is not None):
-            fonts(pr)
+            fonts(pr,faces)
             pr.set('lang','zh-CN' if ZH.search(t) else 'en-US')
         if size is not None:pr.set('sz',str(round(size*100)))
         elif 'sz' in pr.attrib:
@@ -156,7 +158,7 @@ def scan(src):
                     if not template:pages[n]['items'].append(idx)
     return paths,dimensions,roots,records,bindings,pages
 
-def label_shape(i,row,dim,res):
+def label_shape(i,row,dim,res,faces):
     x,y,w,h,t,pt,bg,fg=row[:8]
     s=E.Element(P+'sp')
     nv=E.SubElement(s,P+'nvSpPr')
@@ -177,9 +179,9 @@ def label_shape(i,row,dim,res):
         p=E.SubElement(tx,A+'p');E.SubElement(p,A+'pPr',algn='ctr')
         r=E.SubElement(p,A+'r');rp=E.SubElement(r,A+'rPr',lang='zh-CN',sz=str(round(pt*100)))
         E.SubElement(E.SubElement(rp,A+'solidFill'),A+'srgbClr',val=fg)
-        fonts(rp);E.SubElement(r,A+'t').text=line
+        fonts(rp,faces);E.SubElement(r,A+'t').text=line
     return s
-def add_labels(root,rows,dim,res):
+def add_labels(root,rows,dim,res,faces=DEFAULT_FONTS):
     tree=root.find('.//'+P+'spTree')
     last=max(int(e.get('id')) for e in root.iter(P+'cNvPr'))
     groups={}
@@ -203,7 +205,7 @@ def add_labels(root,rows,dim,res):
                 group.append(pic);tree.insert(pos,group)
             dest=groups[pid]
         last+=1
-        shape=label_shape(last,row,dim,res)
+        shape=label_shape(last,row,dim,res,faces)
         end=dest.find(P+'extLst')
         if end is None:dest.append(shape)
         else:dest.insert(dest.index(end),shape)

@@ -15,7 +15,7 @@ FILES = (
     "references/acceptance.md", "scripts/prepare.py",
     *(f"scripts/engine/{f}" for f in (
         "ppt.py", "ppt.cmd", "flow.py", "review.py", "slides.py", "audit.py",
-        "selftest.py", "export.ps1", "reference.example.tsv", "requirements.txt",
+        "selftest.py", "batch.py", "exchange.py", "export.ps1", "reference.example.tsv", "requirements.txt",
     )),
 )
 
@@ -39,7 +39,7 @@ def install():
     data = payload(SOURCE)
     dest = location()
     if dest.exists():
-        if data == payload(dest):
+        if all((dest / f).is_file() for f in FILES) and data == payload(dest):
             print(f"已安装相同版本，无需重复操作。{dest}")
             return
         raise ValueError(f"已存在不同版本，未覆盖。请先备份并移走旧目录：{dest}")
@@ -79,7 +79,7 @@ def main():
     sub.add_parser("install",help="安装到本机 Codex 技能目录，不覆盖旧版本")
     cmd = sub.add_parser("export",help="打包为独立 Skill ZIP")
     cmd.add_argument("--installed",action="store_true",help="导出本机已安装版，默认导出仓库中的版本")
-    cmd.add_argument("--output",type=Path,default=ROOT/"dist"/"ppt-translate.zip",help="新 ZIP 的路径")
+    cmd.add_argument("--output",type=Path,default=ROOT/"dist"/"v2.1.0"/"ppt-translate.zip",help="新 ZIP 的路径")
     args = parser.parse_args()
     if args.command == "install":
         install()
